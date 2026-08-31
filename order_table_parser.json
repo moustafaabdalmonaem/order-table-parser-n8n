@@ -1,0 +1,257 @@
+{
+  "name": "4 - Order & Table Parser",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-table-parser",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "59bf8f6d-98f8-41c2-a647-3d5ad692db32",
+      "name": "Webhook - Customer Message",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -896,
+        400
+      ],
+      "webhookId": "ba481243-613d-419f-b8ff-a7883e3570de"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "38039f8a-86a5-42a4-bb59-91f3b5f54706",
+              "name": "customer_message",
+              "type": "string",
+              "value": "={{ $json.body.message }}"
+            },
+            {
+              "id": "618b378f-964a-4564-8921-3b8d6b4688b3",
+              "name": "customer_phone",
+              "type": "string",
+              "value": "={{ $json.body.phone }}"
+            },
+            {
+              "id": "fbc1350a-8612-4f81-8051-51214041b6cb",
+              "name": "chat_id",
+              "type": "string",
+              "value": "={{ $json.body.chat_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1cb52544-f773-4421-9b23-184617c54868",
+      "name": "Prepare Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -672,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {}
+      },
+      "id": "daea59a8-0a48-4fa7-abb3-9f58bc00a0f3",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        560
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_CRED_ID",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a restaurant front-desk assistant. Read the customer's message and classify it.\nReply with JSON only (no extra text, no markdown fences), using these keys: request_type (\"order\" or \"reservation\"), items (array of objects {name, quantity} for orders - empty otherwise), party_size (number of people for reservations - or 0), time (mentioned time as text - or empty), estimated_total (estimated price number for orders, or 0).\n\nCustomer message: {{ $json.customer_message }}"
+      },
+      "id": "5a10c50c-8f82-4f63-b387-a5259d06bd3a",
+      "name": "Groq - Analyze Message",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        -464,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = JSON.parse($input.item.json.text);\nconst prev = $('Prepare Message').item.json;\nreturn {\n  json: {\n    customer_phone: prev.customer_phone,\n    customer_message: prev.customer_message,\n    chat_id: prev.chat_id,\n    request_type: parsed.request_type,\n    items: parsed.items,\n    party_size: parsed.party_size,\n    time: parsed.time,\n    estimated_total: parsed.estimated_total\n  }\n};"
+      },
+      "id": "b5b443bb-7992-4c59-8fd1-667fe1b18595",
+      "name": "Extract Order Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id || \"YOUR_KITCHEN_CHAT_ID\" }}",
+        "text": "=*New Order Notification*\nCustomer phone: {{ $json.customer_phone }}\nItems: {{ $json.items && $json.items.length ? $json.items.map(i => i.name + ' x' + (i.quantity || 1)).join(', ') : 'No items' }}\nEstimated total: {{ $json.estimated_total || 0 }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "070c4747-4857-488a-ada0-501e6d8b3c0f",
+      "name": "Send to Kitchen",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        272
+      ],
+      "webhookId": "ba09cb3f-fb3c-4a8c-8ba4-58abd1e142ba",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CRED_ID",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id || \"YOUR_RECEPTION_CHAT_ID\" }}",
+        "text": "=*New Reservation Notification*\nCustomer phone: {{ $json.customer_phone }}\nParty size: {{ $json.party_size || 'N/A' }}\nTime: {{ $json.time || 'N/A' }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "0a961944-1f01-4e07-92e4-96aa83947da7",
+      "name": "Send to Reception",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        512
+      ],
+      "webhookId": "45a39fcd-7c14-4f7b-b981-a85089a4770a",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CRED_ID",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'success', message: 'Sent to both Kitchen and Reception' } }}",
+        "options": {}
+      },
+      "id": "5579c84a-4b7c-4563-8bdd-02f8ff654d91",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        384,
+        400
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Customer Message": {
+      "main": [
+        [
+          {
+            "node": "Prepare Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Message": {
+      "main": [
+        [
+          {
+            "node": "Groq - Analyze Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Groq - Analyze Message",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq - Analyze Message": {
+      "main": [
+        [
+          {
+            "node": "Extract Order Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Order Details": {
+      "main": [
+        [
+          {
+            "node": "Send to Kitchen",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send to Reception",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Kitchen": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Reception": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
